@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>公車動態</title>
+<style>body{font:16px system-ui;background:#0f172a;color:#e2e8f0;max-width:680px;margin:auto;padding:20px}button,input{font:inherit;padding:10px;border-radius:8px}button{cursor:pointer;margin:4px}.card{background:#1e293b;padding:12px;margin:8px 0;border-radius:10px}.warning{color:#fbbf24}small{color:#94a3b8}</style></head>
+<body><h1>🚏 公車動態</h1><div id="unlock"><p>輸入解密金鑰：</p><input id="key" type="password" autocomplete="off"><button id="open">解鎖</button></div><p id="message"></p><div id="tabs"></div><div id="routes"></div>
+<script>
+const $=id=>document.getElementById(id); let data,selected=0,key;
+const decode=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function load(){const r=await fetch('snapshot.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok)throw Error('無法讀取資料');const x=await r.json();const k=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['decrypt']);data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(x.nonce)},k,decode(x.ciphertext))));render()}
+function render(){const item=data.stops[selected];const age=Math.max(0,Math.floor((Date.now()-Date.parse(item.fetched_at))/1000));$('message').className=age>120?'warning':'';$('message').textContent='抓取時間：'+new Date(item.fetched_at).toLocaleString('zh-TW')+'；距今 '+Math.floor(age/60)+' 分 '+age%60+' 秒'+(age>120?'，資料可能已過期，請勿依此趕車':'');$('tabs').replaceChildren();data.stops.forEach((s,i)=>{let b=document.createElement('button');b.textContent=s.stop.name+' '+(s.stop.direction||'');b.onclick=()=>{selected=i;render()};$('tabs').append(b)});$('routes').replaceChildren();for(const r of item.routes){let d=document.createElement('div');d.className='card';let eta=r.eta_seconds>=99999?'暫無班次':r.eta_seconds<=60?'即將進站':Math.round(r.eta_seconds/60)+' 分鐘';d.textContent=r.route_name+'　往 '+r.destination+'　'+eta;$('routes').append(d)}}
+$('open').onclick=async()=>{try{key=decode($('key').value.trim());if(key.length!==32)throw Error('金鑰格式錯誤');await load();$('key').value='';$('unlock').hidden=true}catch(e){$('message').textContent='解鎖失敗或資料無法讀取'}};
+setInterval(()=>{if(data){render();load().catch(()=>{$('message').textContent+='；更新失敗'})}},10000);
+</script></body></html>
